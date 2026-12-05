@@ -35,3 +35,5 @@ yarn-error.log*
 # Local private keys
 *.pem
 *.key
+
+/ssl

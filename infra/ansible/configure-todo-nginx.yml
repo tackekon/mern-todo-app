@@ -1,0 +1,64 @@
+- name: Configure Nginx for Todo app
+  hosts: web
+  become: true
+
+  tasks:
+    - name: Install Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+
+    - name: Create SSL directory
+      ansible.builtin.file:
+        path: /etc/nginx/ssl
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install domain certificate
+      ansible.builtin.copy:
+        src: /tmp/quan.date.cer
+        dest: /etc/nginx/ssl/quan.date.cer
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Install private key
+      ansible.builtin.copy:
+        src: /tmp/quan.date.key
+        dest: /etc/nginx/ssl/quan.date.key
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Install Todo Nginx config
+      ansible.builtin.copy:
+        src: /workspace/nginx/todo.quan.date.conf
+        dest: /etc/nginx/sites-available/todo
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable Todo Nginx site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/todo
+        dest: /etc/nginx/sites-enabled/todo
+        state: link
+
+    - name: Validate Nginx config
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    - name: Enable and start Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Reload Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
