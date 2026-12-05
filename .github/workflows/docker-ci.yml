@@ -21,3 +21,91 @@ jobs:
 
       - name: Build frontend image
         run: docker build -t mern-todo-frontend:ci ./frontend
+
+  job_noti:
+    if: ${{ always() && github.event_name == 'push' }}
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout email template
+        uses: actions/checkout@v4
+
+      - name: Prepare email report
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          REPOSITORY: ${{ github.repository }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.ref_name }}
+          REF: ${{ github.ref }}
+          COMMIT_SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+          JOB_NAME: build
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          ACTION_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import html
+          import os
+          import re
+          from pathlib import Path
+
+          result = os.environ["BUILD_RESULT"]
+          if result == "success":
+              status = {
+                  "STATUS_LABEL": "WORKFLOW SUCCESS",
+                  "STATUS_TITLE": "Pipeline completed successfully",
+                  "STATUS_MESSAGE": "đã hoàn thành thành công.",
+                  "STATUS_ICON": "✓",
+                  "STATUS_BADGE_BG": "#dcfce7",
+                  "STATUS_BADGE_COLOR": "#166534",
+              }
+          else:
+              status = {
+                  "STATUS_LABEL": f"WORKFLOW {result.upper()}",
+                  "STATUS_TITLE": f"Pipeline {result}",
+                  "STATUS_MESSAGE": f"đã kết thúc với trạng thái {result}.",
+                  "STATUS_ICON": "✕",
+                  "STATUS_BADGE_BG": "#fee2e2",
+                  "STATUS_BADGE_COLOR": "#991b1b",
+              }
+
+          values = {
+              key: html.escape(value, quote=True)
+              for key, value in os.environ.items()
+              if key in {
+                  "REPOSITORY", "REPOSITORY_OWNER", "BRANCH", "REF",
+                  "COMMIT_SHA", "ACTOR", "WORKFLOW_NAME", "JOB_NAME",
+                  "EVENT_NAME", "RUN_ID", "RUN_NUMBER", "RUN_ATTEMPT",
+                  "ACTION_URL", "COMMIT_URL",
+              }
+          }
+          values.update(status)
+
+          template = Path(".github/email-template.html").read_text(encoding="utf-8")
+          report = re.sub(
+              r"\$([A-Z][A-Z0-9_]*)",
+              lambda match: values.get(match.group(1), match.group(0)),
+              template,
+          )
+          Path("email-report.html").write_text(report, encoding="utf-8")
+          PY
+
+      - name: Send email report
+        uses: dawidd6/action-send-mail@v23
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.SMTP_USERNAME }}
+          password: ${{ secrets.SMTP_APP_PASSWORD }}
+          subject: "${{ github.workflow }}: ${{ needs.build.result }} (#${{ github.run_number }})"
+          to: ${{ secrets.MAIL_TO }}
+          from: "Todo CI <${{ secrets.SMTP_USERNAME }}>"
+          body: "Workflow ${{ github.workflow }} for ${{ github.repository }} finished with status ${{ needs.build.result }}."
+          html_body: file://email-report.html
