@@ -1,0 +1,33 @@
+- name: Deploy MERN Todo app
+  hosts: web
+  become: true
+
+  vars:
+    app_dir: /opt/mern-todo-app
+    repo_url: https://github.com/tackekon/mern-todo-app.git
+
+  tasks:
+    - name: Install Git
+      ansible.builtin.apt:
+        name: git
+        state: present
+        update_cache: true
+
+    - name: Clone application repository
+      ansible.builtin.git:
+        repo: "{{ repo_url }}"
+        dest: "{{ app_dir }}"
+        version: master
+
+    - name: Copy backend environment file
+      ansible.builtin.copy:
+        src: /tmp/backend.env
+        dest: "{{ app_dir }}/backend/.env"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Build and start application
+      ansible.builtin.command:
+        cmd: docker compose up -d --build
+        chdir: "{{ app_dir }}"
