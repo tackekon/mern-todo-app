@@ -13,7 +13,16 @@
         state: present
         update_cache: true
 
+    - name: Create application directory
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+
     - name: Clone application repository
+      become_user: ubuntu
       ansible.builtin.git:
         repo: "{{ repo_url }}"
         dest: "{{ app_dir }}"
@@ -23,8 +32,8 @@
       ansible.builtin.copy:
         src: /tmp/backend.env
         dest: "{{ app_dir }}/backend/.env"
-        owner: root
-        group: root
+        owner: ubuntu
+        group: ubuntu
         mode: "0600"
 
     - name: Build and start application
